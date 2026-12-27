@@ -1,0 +1,61 @@
+Kerkenez Evaluation Engine
+Copyright (c) 2026 Ahmet İsmail Eraslan
+
+This distribution bundles components under distinct open-source licenses.
+See THIRD_PARTY_NOTICES.md for the full component-by-component breakdown.
+
+------------------------------------------------------------------------
+1. Original Code, Scripts, Prompts, Grammars & Tooling (MIT License)
+------------------------------------------------------------------------
+Original files in KerkenezDev/evaluation-engine (packaging scripts, bundle
+schema, mental-eval.v1 system prompt & GBNF grammar, evaluation harness,
+training pipeline, and documentation) are licensed under the MIT License.
+See LICENSE (included in this repository and release bundle).
+
+------------------------------------------------------------------------
+2. Bundled Fine-Tuned Model — model.gguf (Apache License, Version 2.0)
+------------------------------------------------------------------------
+Artifact: kerkenez-eval-qwen3-1.7b-IQ4_XS.gguf (packaged as model.gguf)
+SHA-256:  975a3486253276b1d0cc7b62925a4eff16681ec2436c66d8c995906f19bf1555
+License:  Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt in the
+          repository or LICENSE-APACHE-2.0.txt in the release bundle).
+
+Base model attribution:
+  Derived from Qwen/Qwen3-1.7B
+  Copyright Qwen Team, Alibaba Cloud / Alibaba Group
+  https://huggingface.co/Qwen/Qwen3-1.7B
+
+Modifications made (Apache License 2.0, Section 4(b)):
+  - Fine-tuned using QLoRA (Unsloth, rank 32, alpha 64, 2 epochs) on 2,333
+    strictly synthetic EN/TR/mixed TR-EN mental-health journal check-ins and
+    adversarial PII/prompt-injection cases (zero real/private user data).
+  - Merged adapter weights into the base checkpoint and converted to GGUF.
+  - Applied domain-calibrated imatrix importance weighting and quantized to
+    IQ4_XS (4.25 bpw) for minimal footprint and fast CPU/Vulkan inference.
+
+Offline dataset synthesis & translation models (not bundled):
+  - Qwen/Qwen2.5-7B-Instruct-AWQ (Apache License 2.0, Qwen Team / Alibaba)
+  - Helsinki-NLP/opus-mt-tc-big-en-tr (CC-BY-4.0 / Apache-2.0, Helsinki-NLP)
+
+This derivative work is provided "AS IS", without warranties or conditions of
+any kind, as detailed in the Apache License, Version 2.0. The names "Qwen" and
+"Alibaba" are used strictly for required attribution and do not imply
+endorsement by the Qwen Team or Alibaba Group.
+
+------------------------------------------------------------------------
+3. Inference Runtime — llama-server.exe (MIT License)
+------------------------------------------------------------------------
+Derived from ggml-org/llama.cpp tag b10000
+Commit:    47a39665e7081dc482feec169961acc09750a5c4
+Copyright: (c) 2023-2026 The ggml authors
+License:   MIT License (see engine/LICENSE in the repository or
+           LICENSE.llama.cpp in the release bundle).
+
+Modifications made to vendored llama.cpp b10000:
+  - Removed unused GPU/accelerator backends (retained only ggml-cpu and
+    ggml-vulkan), examples, tests, docs, Python tooling, and bundled web UI.
+  - Added a LoadLibraryA("vulkan-1.dll") guard inside ggml_backend_vk_reg()
+    and linked vulkan-1.dll with /DELAYLOAD so systems without Vulkan drivers
+    gracefully fall back to portable AVX2 CPU execution without startup errors.
+  - Added KERKENEZ_BUILD_BENCH CMake option (OFF by default) to omit
+    llama-bench from release binaries.

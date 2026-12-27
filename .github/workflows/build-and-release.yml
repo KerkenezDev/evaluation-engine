@@ -1,0 +1,171 @@
+name: Build & Release Evaluation Engine
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      model_url:
+        description: "Optional pinned URL to verified model.gguf to bundle into the release"
+        required: false
+        type: string
+      model_sha256:
+        description: "Expected SHA-256 of model.gguf when model_url is provided"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-x64:
+    name: Windows x64 (AVX2 + Vulkan)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Vulkan SDK
+        shell: pwsh
+        env:
+          VULKAN_VERSION: "1.4.313.2"
+        run: |
+          curl.exe -fL --retry 3 --retry-delay 5 -o "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" "https://sdk.lunarg.com/sdk/download/$($env:VULKAN_VERSION)/windows/vulkansdk-windows-X64-$($env:VULKAN_VERSION).exe"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Vulkan SDK installer" }
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          if ($LASTEXITCODE -ne 0) { throw "Vulkan SDK installer exited with $LASTEXITCODE" }
+          "VULKAN_SDK=C:\VulkanSDK\$($env:VULKAN_VERSION)" | Add-Content -Path $env:GITHUB_ENV
+          "C:\VulkanSDK\$($env:VULKAN_VERSION)\Bin" | Add-Content -Path $env:GITHUB_PATH
+
+      - name: Install Ninja
+        shell: pwsh
+        run: choco install ninja -y --no-progress
+
+      - name: Setup MSVC Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build stripped AVX2 + Vulkan engine
+        shell: pwsh
+        run: |
+          .\scripts\build-windows.ps1 -OutDir build\release
+
+      - name: Verify binary & DLL dependencies
+        shell: pwsh
+        run: |
+          $exe = "build\release\llama-server.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          $mb = [math]::Round(((Get-Item $exe).Length / 1MB), 2)
+          Write-Host "Built llama-server.exe: $mb MB"
+          dumpbin /dependents $exe
+
+      - name: Package self-contained drop-in bundle
+        shell: pwsh
+        env:
+          MODEL_URL: ${{ inputs.model_url || vars.MODEL_GGUF_URL }}
+          MODEL_SHA256: ${{ inputs.model_sha256 || vars.MODEL_GGUF_SHA256 || '975a3486253276b1d0cc7b62925a4eff16681ec2436c66d8c995906f19bf1555' }}
+          MODEL_ID: ${{ vars.MODEL_ID || 'kerkenez-eval-qwen3-1.7b' }}
+          MODEL_QUANT: ${{ vars.MODEL_QUANT || 'IQ4_XS' }}
+        run: |
+          $version = if ("${{ github.ref_name }}".StartsWith("v")) { "${{ github.ref_name }}".Substring(1) } else { "0.0.0-ci" }
+          $pkgArgs = @{
+            EngineDir     = "build\release"
+            EngineVersion = $version
+            ModelId       = $env:MODEL_ID
+            Quant         = $env:MODEL_QUANT
+            DefaultPort   = 18788
+            OutDir        = "dist\evaluation-engine"
+          }
+          if ($env:MODEL_URL -and $env:MODEL_SHA256) {
+            New-Item -ItemType Directory -Force -Path models | Out-Null
+            curl.exe -fL --retry 3 --retry-delay 5 -o "models\model.gguf" "$env:MODEL_URL"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download model.gguf from $env:MODEL_URL" }
+            $actual = (Get-FileHash "models\model.gguf" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $env:MODEL_SHA256.ToLowerInvariant()) {
+              throw "model.gguf SHA-256 mismatch! expected=$env:MODEL_SHA256 actual=$actual"
+            }
+            $pkgArgs["ModelPath"] = "models\model.gguf"
+          }
+          .\scripts\package-bundle.ps1 @pkgArgs
+          $zipName = "kerkenez-evaluation-engine-win-x64.zip"
+          $zipPath = "dist\$zipName"
+          Compress-Archive -Path dist\evaluation-engine\* -DestinationPath $zipPath -CompressionLevel Fastest -Force
+          $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  $zipName" | Set-Content -Path "$zipPath.sha256" -Encoding ASCII
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-bundle
+          path: |
+            dist/kerkenez-evaluation-engine-win-x64.zip
+            dist/kerkenez-evaluation-engine-win-x64.zip.sha256
+            dist/evaluation-engine/bundle.json
+            dist/evaluation-engine/SHA256SUMS.txt
+
+  build-linux-x64:
+    name: Linux x64 (AVX2 + Vulkan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Vulkan & build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build build-essential libvulkan-dev glslc spirv-headers spirv-tools
+
+      - name: Build stripped AVX2 + Vulkan engine
+        run: |
+          cmake -S engine -B build/linux-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_NATIVE=OFF \
+            -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_AVX512=OFF \
+            -DGGML_VULKAN=ON \
+            -DGGML_OPENMP=ON \
+            -DGGML_BACKEND_DL=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_APP=OFF \
+            -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_TOOLS_INSTALL=OFF -DLLAMA_TESTS_INSTALL=OFF \
+            -DKERKENEZ_BUILD_BENCH=OFF
+          cmake --build build/linux-release --config Release --target llama-server -j$(nproc)
+          mkdir -p dist/linux-x64/grammars dist/linux-x64/prompts
+          cp build/linux-release/bin/llama-server dist/linux-x64/
+          cp configs/grammars/mental-eval.v1.gbnf dist/linux-x64/grammars/
+          cp configs/prompts/mental_eval.system.txt dist/linux-x64/prompts/
+          cp LICENSE dist/linux-x64/LICENSE
+          cp NOTICE dist/linux-x64/NOTICE
+          cp LICENSES/Apache-2.0.txt dist/linux-x64/LICENSE-APACHE-2.0.txt
+          cp THIRD_PARTY_NOTICES.md dist/linux-x64/THIRD_PARTY_NOTICES.md
+          cp engine/LICENSE dist/linux-x64/LICENSE.llama.cpp
+          (cd dist/linux-x64 && find . -type f ! -name 'SHA256SUMS.txt' | sed 's|^\./||' | sort | xargs sha256sum > SHA256SUMS.txt)
+          tar -C dist/linux-x64 -czf dist/kerkenez-evaluation-engine-linux-x64.tar.gz .
+          (cd dist && sha256sum kerkenez-evaluation-engine-linux-x64.tar.gz > kerkenez-evaluation-engine-linux-x64.tar.gz.sha256)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-bundle
+          path: |
+            dist/kerkenez-evaluation-engine-linux-x64.tar.gz
+            dist/kerkenez-evaluation-engine-linux-x64.tar.gz.sha256
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows-x64, build-linux-x64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: .github/RELEASE_NOTES.md
+          make_latest: true
+          files: |
+            artifacts/windows-x64-bundle/*
+            artifacts/linux-x64-bundle/*

@@ -1,0 +1,10 @@
+root ::= "M" digit " E" digit " T" digit " I" digit " O" digit " F" digit " R" digit " | D:" domains " | P:" patterns
+digit ::= [0-9]
+
+domains ::= "NON" | domain-nonempty
+domain-nonempty ::= domain-code ("," domain-code ("," domain-code)?)?
+domain-code ::= "BD" | "CRT" | "ENV" | "FN" | "ISO" | "OVR" | "REC" | "RL" | "SL" | "SLF" | "ST" | "WK"
+
+patterns ::= "NEU" | pattern-nonempty
+pattern-nonempty ::= pattern-code ("," pattern-code ("," pattern-code)?)?
+pattern-code ::= "AVD" | "CAT" | "CON" | "COP" | "DEN" | "PHY" | "RUM" | "SLB" | "VNT" | "WIN"

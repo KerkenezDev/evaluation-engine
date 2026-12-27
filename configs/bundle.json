@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "repo": "KerkenezDev/evaluation-engine",
+  "engine_version": "1.0.0",
+  "upstream_llama_cpp_tag": "b10000",
+  "binary": "llama-server.exe",
+  "binary_sha256": "ff005297525a8fa88d19f6dd35aebeb4b4f2e884aa2bc28ca778d81b9172182f",
+  "binary_size_mb": 55.58,
+  "model": "model.gguf",
+  "model_id": "kerkenez-eval-qwen3-1.7b",
+  "quant": "IQ4_XS",
+  "model_sha256": "975a3486253276b1d0cc7b62925a4eff16681ec2436c66d8c995906f19bf1555",
+  "model_size_mb": 963.58,
+  "telemetry_schema": "mental-eval.v1",
+  "grammar_file": "grammars/mental-eval.v1.gbnf",
+  "system_prompt_file": "prompts/mental_eval.system.txt",
+  "health_endpoint": "/health",
+  "chat_endpoint": "/v1/chat/completions",
+  "default_host": "127.0.0.1",
+  "default_port": 18788,
+  "install_dir_localappdata": "Programs\\Kerkenez\\EvaluationEngine",
+  "licenses": {
+    "code": "MIT",
+    "runtime": "MIT",
+    "model": "Apache-2.0",
+    "notice_file": "NOTICE"
+  },
+  "default_args": [
+    "-m",
+    "{model}",
+    "--host",
+    "{host}",
+    "--port",
+    "{port}",
+    "-ngl",
+    "99",
+    "-c",
+    "4096",
+    "--parallel",
+    "1",
+    "--flash-attn",
+    "on",
+    "--cache-type-k",
+    "q8_0",
+    "--cache-type-v",
+    "q8_0",
+    "--reasoning",
+    "off",
+    "--no-webui",
+    "-lv",
+    "0"
+  ],
+  "cpu_fallback_args": [
+    "-m",
+    "{model}",
+    "--host",
+    "{host}",
+    "--port",
+    "{port}",
+    "-ngl",
+    "0",
+    "-c",
+    "4096",
+    "--parallel",
+    "1",
+    "--flash-attn",
+    "on",
+    "--cache-type-k",
+    "q8_0",
+    "--cache-type-v",
+    "q8_0",
+    "--reasoning",
+    "off",
+    "--no-webui",
+    "-lv",
+    "0"
+  ],
+  "hardware_requirements": {
+    "cpu_isa": "AVX2",
+    "gpu_api": "Vulkan 1.2+ (optional; automatic AVX2 CPU fallback)",
+    "min_ram_mb": 2560,
+    "min_vram_mb": 1600
+  },
+  "capabilities": [
+    "mental_eval_v1",
+    "en_tr_mixed"
+  ],
+  "recommended_max_chars": {
+    "entry": 8000
+  },
+  "recommended_sampling": {
+    "mental_eval": {
+      "temperature": 0.0,
+      "max_tokens": 48
+    }
+  }
+}

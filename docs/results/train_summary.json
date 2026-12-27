@@ -1,0 +1,17 @@
+{
+  "model": "Qwen/Qwen3-1.7B",
+  "epochs": 2.0,
+  "rank": 32,
+  "lr": 0.0002,
+  "bf16": false,
+  "train_samples": 2109,
+  "val_samples": 224,
+  "train_metrics": {
+    "train_runtime": 1850.6343,
+    "train_samples_per_second": 2.279,
+    "train_steps_per_second": 0.143,
+    "total_flos": 3.09114870337536e+16,
+    "train_loss": 0.38351388772328693,
+    "epoch": 2.0
+  }
+}
